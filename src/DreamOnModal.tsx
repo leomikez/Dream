@@ -53,8 +53,7 @@ export default function DreamOnPage({ onClose }: DreamOnPageProps) {
 
   // Floating dream messages around edges
   const [floating, setFloating] = useState<{ id: string; text: string; author: string; top: string; left: string; opacity: number; blur: number }[]>([]);
-  const [loading, setLoading] = useState(true);
-  const msgPoolRef = useRef<(DreamMessage & { created_at: string })[]>([]);
+    const msgPoolRef = useRef<(DreamMessage & { created_at: string })[]>([]);
   const msgUsedRef = useRef<Set<string>>(new Set());
 
 
@@ -119,8 +118,7 @@ export default function DreamOnPage({ onClose }: DreamOnPageProps) {
         setMessages(data);
         msgPoolRef.current = data;
       }
-      setLoading(false);
-    };
+          };
     fetchDreams();
   }, []);
   // Track occupied regions to avoid overlap
@@ -165,10 +163,10 @@ export default function DreamOnPage({ onClose }: DreamOnPageProps) {
     if (messages.length === 0) return;
 
     const spawn = () => {
-      const pool = msgPoolRef.current.filter(m => !msgUsedRef.current.has(m.id));
+      const pool = msgPoolRef.current.filter(m => !msgUsedRef.current.has(String(m.id)));
       if (pool.length === 0) { msgUsedRef.current = new Set(); return; }
       const msg = pool[Math.floor(Math.random() * pool.length)];
-      msgUsedRef.current.add(msg.id);
+      msgUsedRef.current.add(String(msg.id));
       const pos = findFreeSpot();
       const id = String(msg.id) + '-' + Date.now();
       const entry = { id, text: msg.text, author: msg.author, top: pos.top, left: pos.left, opacity: 0, blur: 4 };
