@@ -1,13 +1,15 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, lazy, Suspense } from 'react';
 import { ArrowRight, ChevronDown, Globe } from 'lucide-react';
 import { useI18n } from './i18n';
 import CosmicBackground from './CosmicBackground';
-import ServicesSection from './ServicesSection';
-import AboutSection from './AboutSection';
-import FeaturedVideoSection from './FeaturedVideoSection';
-import PhilosophySection from './PhilosophySection';
-import LoginModal from './LoginModal';
-import DreamOnModal from './DreamOnModal';
+
+// Lazy load non-critical components
+const ServicesSection = lazy(() => import('./ServicesSection'));
+const AboutSection = lazy(() => import('./AboutSection'));
+const FeaturedVideoSection = lazy(() => import('./FeaturedVideoSection'));
+const PhilosophySection = lazy(() => import('./PhilosophySection'));
+const LoginModal = lazy(() => import('./LoginModal'));
+const DreamOnModal = lazy(() => import('./DreamOnModal'));
 
 export default function App() {
   const { t, lang, toggleLang } = useI18n();
@@ -31,14 +33,14 @@ export default function App() {
   };
 
   if (dreamOnOpen) {
-    return <DreamOnModal onClose={() => setDreamOnOpen(false)} />;
+    return <Suspense fallback={<div className="fixed inset-0 bg-black" />}><DreamOnModal onClose={() => setDreamOnOpen(false)} /></Suspense>;
   }
 
   return (
     <div className="relative bg-black text-white min-h-screen">
       <CosmicBackground starCount={500} nebulaCount={10} speed={0.4} />
 
-      <LoginModal isOpen={loginOpen} onClose={() => setLoginOpen(false)} />
+      <Suspense fallback={null}>{loginOpen && <LoginModal isOpen={loginOpen} onClose={() => setLoginOpen(false)} />}</Suspense>
 
       {/* Navbar */}
       <nav className="fixed top-0 left-0 right-0 z-30 px-6 py-6">
@@ -162,13 +164,13 @@ export default function App() {
       </section>
 
       <div ref={creationsRef} id="creations">
-        <ServicesSection />
+        <Suspense fallback={<div className="py-40" />}><ServicesSection /></Suspense>
       </div>
       <div id="about">
-        <AboutSection />
+        <Suspense fallback={<div className="py-40" />}><AboutSection /></Suspense>
       </div>
-      <FeaturedVideoSection onBeginJourney={scrollToCreations} />
-      <PhilosophySection />
+      <Suspense fallback={<div className="py-40" />}><FeaturedVideoSection onBeginJourney={scrollToCreations} /></Suspense>
+      <Suspense fallback={<div className="py-40" />}><PhilosophySection /></Suspense>
     </div>
   );
 }
