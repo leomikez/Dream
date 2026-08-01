@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, lazy, Suspense } from 'react';
+import { useState, useRef, lazy, Suspense } from 'react';
 import { ArrowRight, ChevronDown, Globe } from 'lucide-react';
 import { useI18n } from './i18n';
 import CosmicBackground from './CosmicBackground';
@@ -22,14 +22,8 @@ export default function App() {
   const preloadDreamOn = () => {
     if (preloaded.current) return;
     preloaded.current = true;
-    import('./DreamOnModal');
+    import('./DreamOnModal').catch(() => {});
   };
-
-  // Preload DreamOnModal 2s after page loads
-  useEffect(() => {
-    const t = setTimeout(preloadDreamOn, 2000);
-    return () => clearTimeout(t);
-  }, []);
 
   const scrollToCreations = () => {
     creationsRef.current?.scrollIntoView({ behavior: 'smooth' });
