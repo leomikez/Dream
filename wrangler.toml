@@ -1,9 +1,2 @@
 # Cloudflare Pages configuration
-# Build settings are configured in the Cloudflare Dashboard
-# Build command: npm run build
-# Build output directory: dist
-name = "dream"
-compatibility_date = "2026-07-30"
-
-[site]
-bucket = "./dist"
+pages_build_output_dir = "dist"
