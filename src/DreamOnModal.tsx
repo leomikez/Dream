@@ -51,15 +51,9 @@ function getAphorismOfTheDay() {
   return DAILY_APHORISMS[day % DAILY_APHORISMS.length];
 }
 
-function getLaneCount(): number {
-  return typeof window !== 'undefined' && window.innerWidth < 768 ? 3 : 6;
-}
-
-interface LaneSlot {
+interface StreamSlot {
   key: number;
-  lane: number;
   item: DreamMessage;
-  nonce: number;
   duration: number;
   delay: number;
   leftPct: number;
@@ -70,13 +64,12 @@ export default function DreamOnPage({ onClose }: DreamOnPageProps) {
 
   // ── 弹幕池 ──
   const [pool, setPool] = useState<DreamMessage[]>([]);
-  const [laneSlots, setLaneSlots] = useState<LaneSlot[]>([]);
-  const activePerLaneRef = useRef<number[]>([]);
+  const [streamSlots, setStreamSlots] = useState<StreamSlot[]>([]);
+  const activeRef = useRef(0);
   const itemSeqRef = useRef(0);
   const poolRef = useRef<DreamMessage[]>([]);
   const cursorRef = useRef(0);
   const seededRef = useRef(false);
-  const laneCountRef = useRef(getLaneCount());
 
   // ── 我的留言荧光 ──
   const [myGlow, setMyGlow] = useState<DreamMessage | null>(null);
@@ -172,53 +165,54 @@ export default function DreamOnPage({ onClose }: DreamOnPageProps) {
     if (pool.length === 0) return;
     if (!seededRef.current) {
       seededRef.current = true;
-      const count = laneCountRef.current;
-      const seeds: LaneSlot[] = [];
-      for (let lane = 0; lane < count; lane++) {
-        activePerLaneRef.current[lane] = 0;
-        for (let i = 0; i < 3; i++) {
-          const s = makeItem(lane, 0);
-          if (s) {
-            s.delay = -s.duration * (0.2 + i * 0.3);
-            seeds.push(s);
-            activePerLaneRef.current[lane] += 1;
-          }
+      const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+      const seedCount = isMobile ? 6 : 9;
+      const seeds: StreamSlot[] = [];
+      for (let i = 0; i < seedCount; i++) {
+        const s = makeItem();
+        if (s) {
+          s.delay = -s.duration * (0.1 + i * (0.85 / (seedCount - 1)));
+          seeds.push(s);
         }
       }
-      setLaneSlots(seeds);
+      activeRef.current = seeds.length;
+      setStreamSlots(seeds);
     }
     const timer = setInterval(() => {
-      const count = laneCountRef.current;
-      const fresh: LaneSlot[] = [];
-      for (let lane = 0; lane < count; lane++) {
-        if (activePerLaneRef.current[lane] < 9 && Math.random() < 0.7) {
-          const s = makeItem(lane, Math.random() * 2);
-          if (s) {
-            fresh.push(s);
-            activePerLaneRef.current[lane] += 1;
-          }
+      const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+      const maxActive = isMobile ? 10 : 14;
+      if (activeRef.current >= maxActive) return;
+      const fresh: StreamSlot[] = [];
+      const spawnCount = activeRef.current < maxActive / 2 ? 2 : 1;
+      for (let i = 0; i < spawnCount; i++) {
+        if (activeRef.current >= maxActive) break;
+        const s = makeItem();
+        if (s) {
+          fresh.push(s);
+          activeRef.current += 1;
         }
       }
-      if (fresh.length) setLaneSlots(prev => [...prev, ...fresh]);
-    }, 2800);
+      if (fresh.length) setStreamSlots(prev => [...prev, ...fresh]);
+    }, 1700);
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pool]);
 
-  function makeItem(lane: number, delay: number): LaneSlot | null {
+  function makeItem(): StreamSlot | null {
     const p = poolRef.current;
     if (p.length === 0) return null;
     const item = p[cursorRef.current % p.length];
     cursorRef.current = (cursorRef.current + 1) % p.length;
     const duration = 22 + Math.random() * 12;
-    const laneWidth = 100 / laneCountRef.current;
-    const leftPct = (lane + 0.5 + (Math.random() - 0.5) * 0.5) * laneWidth;
-    return { key: ++itemSeqRef.current, lane, item, nonce: Math.random(), duration, delay, leftPct };
+    const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+    const halfWidth = isMobile ? 15 : 8;
+    const leftPct = (halfWidth + 2) + Math.random() * (100 - 2 * (halfWidth + 2));
+    return { key: ++itemSeqRef.current, item, duration, delay: 0, leftPct };
   }
 
-  function handleItemEnd(key: number, lane: number) {
-    activePerLaneRef.current[lane] = Math.max(0, activePerLaneRef.current[lane] - 1);
-    setLaneSlots(prev => prev.filter(s => s.key !== key));
+  function handleItemEnd(key: number) {
+    activeRef.current = Math.max(0, activeRef.current - 1);
+    setStreamSlots(prev => prev.filter(s => s.key !== key));
   }
 
   // ── 统计 ──
@@ -345,16 +339,16 @@ export default function DreamOnPage({ onClose }: DreamOnPageProps) {
       </div>
 
       {/* ── 弹幕河：各车道消息自底部向上流动 ── */}
-      {laneSlots.map(slot => slot.item && (
+      {streamSlots.map(slot => (
         <div
           key={slot.key}
-          className="lane-item"
+          className="drift-item"
           style={{
             left: slot.leftPct + '%',
             animationDuration: slot.duration + 's',
             animationDelay: slot.delay + 's',
           }}
-          onAnimationEnd={() => handleItemEnd(slot.key, slot.lane)}
+          onAnimationEnd={() => handleItemEnd(slot.key)}
         >
           <div className="liquid-glass rounded-2xl px-4 py-3">
             <p className="text-white/60 text-xs md:text-sm leading-relaxed italic">
@@ -497,7 +491,7 @@ export default function DreamOnPage({ onClose }: DreamOnPageProps) {
         </div>
       )}
 
-      <style>{'@keyframes danmaku-rise{0%{transform:translate(-50%,105vh);opacity:0}8%{opacity:1}85%{opacity:1}100%{transform:translate(-50%,-18vh);opacity:0}}'}</style>
+      <style>{'@keyframes danmaku-rise{0%{transform:translate(-50%,108vh);opacity:0}4%{opacity:1}90%{opacity:1}100%{transform:translate(-50%,-120vh);opacity:0}}'}</style>
     </div>
   );
 }

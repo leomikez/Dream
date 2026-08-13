@@ -41,7 +41,7 @@ body {
 }
 
 /* ── 弹幕河车道 ── */
-.lane-item {
+.drift-item {
   position: absolute;
   bottom: 0;
   z-index: 15;
@@ -54,7 +54,7 @@ body {
 }
 
 @media (max-width: 767px) {
-  .lane-item {
+  .drift-item {
     max-width: 30vw;
     min-width: 90px;
   }
