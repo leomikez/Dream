@@ -17,7 +17,7 @@ export default function PhilosophySection() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-12">
           <motion.div initial={{ opacity: 0, x: -40 }} animate={isInView ? { opacity: 1, x: 0 } : {}} transition={{ duration: 0.8, delay: 0.2 }}
             className="rounded-3xl overflow-hidden aspect-[4/3] flex items-center justify-center bg-black/30">
-            <img src="/app-icon.jpg" alt="Dream" className="w-28 h-28 md:w-40 md:h-40 rounded-3xl object-cover"
+            <img src="/app-icon.jpg" alt="Dream 之梦" className="w-28 h-28 md:w-40 md:h-40 rounded-3xl object-cover"
               style={{ boxShadow: '0 0 50px rgba(255,200,100,0.3), 0 0 100px rgba(180,130,60,0.15)' }} />
           </motion.div>
           <motion.div initial={{ opacity: 0, x: 40 }} animate={isInView ? { opacity: 1, x: 0 } : {}} transition={{ duration: 0.8, delay: 0.2 }}
