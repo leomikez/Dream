@@ -56,11 +56,13 @@ function getLaneCount(): number {
 }
 
 interface LaneSlot {
+  key: number;
   lane: number;
-  item: DreamMessage | null;
+  item: DreamMessage;
   nonce: number;
   duration: number;
   delay: number;
+  leftPct: number;
 }
 
 export default function DreamOnPage({ onClose }: DreamOnPageProps) {
@@ -69,6 +71,8 @@ export default function DreamOnPage({ onClose }: DreamOnPageProps) {
   // ── 弹幕池 ──
   const [pool, setPool] = useState<DreamMessage[]>([]);
   const [laneSlots, setLaneSlots] = useState<LaneSlot[]>([]);
+  const activePerLaneRef = useRef<number[]>([]);
+  const itemSeqRef = useRef(0);
   const poolRef = useRef<DreamMessage[]>([]);
   const cursorRef = useRef(0);
   const seededRef = useRef(false);
@@ -163,30 +167,58 @@ export default function DreamOnPage({ onClose }: DreamOnPageProps) {
 
   useEffect(() => { poolRef.current = pool; }, [pool]);
 
-  // ── 弹幕河：池子首次有数据时播种各车道 ──
+  // ── 弹幕河：播种 + 持续生成（时长 22-34 秒，全屏自下而上漂浮） ──
   useEffect(() => {
-    if (pool.length > 0 && !seededRef.current) {
+    if (pool.length === 0) return;
+    if (!seededRef.current) {
       seededRef.current = true;
       const count = laneCountRef.current;
-      const slots: LaneSlot[] = [];
+      const seeds: LaneSlot[] = [];
       for (let lane = 0; lane < count; lane++) {
-        slots.push(nextSlot(lane, 0.5 * lane));
+        activePerLaneRef.current[lane] = 0;
+        for (let i = 0; i < 3; i++) {
+          const s = makeItem(lane, 0);
+          if (s) {
+            s.delay = -s.duration * (0.2 + i * 0.3);
+            seeds.push(s);
+            activePerLaneRef.current[lane] += 1;
+          }
+        }
       }
-      setLaneSlots(slots);
+      setLaneSlots(seeds);
     }
+    const timer = setInterval(() => {
+      const count = laneCountRef.current;
+      const fresh: LaneSlot[] = [];
+      for (let lane = 0; lane < count; lane++) {
+        if (activePerLaneRef.current[lane] < 9 && Math.random() < 0.7) {
+          const s = makeItem(lane, Math.random() * 2);
+          if (s) {
+            fresh.push(s);
+            activePerLaneRef.current[lane] += 1;
+          }
+        }
+      }
+      if (fresh.length) setLaneSlots(prev => [...prev, ...fresh]);
+    }, 2800);
+    return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pool]);
 
-  function nextSlot(lane: number, delay = 0): LaneSlot {
+  function makeItem(lane: number, delay: number): LaneSlot | null {
     const p = poolRef.current;
-    if (p.length === 0) return { lane, item: null, nonce: Math.random(), duration: 10, delay };
+    if (p.length === 0) return null;
     const item = p[cursorRef.current % p.length];
     cursorRef.current = (cursorRef.current + 1) % p.length;
-    return { lane, item, nonce: Math.random(), duration: 9 + Math.random() * 5, delay };
+    const duration = 22 + Math.random() * 12;
+    const laneWidth = 100 / laneCountRef.current;
+    const leftPct = (lane + 0.5 + (Math.random() - 0.5) * 0.5) * laneWidth;
+    return { key: ++itemSeqRef.current, lane, item, nonce: Math.random(), duration, delay, leftPct };
   }
 
-  function handleLaneEnd(lane: number) {
-    setLaneSlots(prev => prev.map(s => (s.lane === lane ? nextSlot(lane) : s)));
+  function handleItemEnd(key: number, lane: number) {
+    activePerLaneRef.current[lane] = Math.max(0, activePerLaneRef.current[lane] - 1);
+    setLaneSlots(prev => prev.filter(s => s.key !== key));
   }
 
   // ── 统计 ──
@@ -267,8 +299,6 @@ export default function DreamOnPage({ onClose }: DreamOnPageProps) {
     if (archive.length === 0) loadArchivePage();
   }
 
-  const laneCount = laneCountRef.current;
-
   return (
     <div className="fixed inset-0 z-50 bg-black">
       <canvas ref={canvasRef} className="absolute inset-0" />
@@ -317,14 +347,14 @@ export default function DreamOnPage({ onClose }: DreamOnPageProps) {
       {/* ── 弹幕河：各车道消息自底部向上流动 ── */}
       {laneSlots.map(slot => slot.item && (
         <div
-          key={slot.lane + '-' + slot.nonce}
+          key={slot.key}
           className="lane-item"
           style={{
-            left: ((slot.lane + 0.5) * (100 / laneCount)) + '%',
+            left: slot.leftPct + '%',
             animationDuration: slot.duration + 's',
             animationDelay: slot.delay + 's',
           }}
-          onAnimationEnd={() => handleLaneEnd(slot.lane)}
+          onAnimationEnd={() => handleItemEnd(slot.key, slot.lane)}
         >
           <div className="liquid-glass rounded-2xl px-4 py-3">
             <p className="text-white/60 text-xs md:text-sm leading-relaxed italic">
