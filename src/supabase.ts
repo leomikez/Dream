@@ -15,6 +15,7 @@ export interface DreamMessage {
 export interface SubmitResult {
   ok: boolean;
   error?: 'SENSITIVE_CONTENT' | 'RATE_LIMITED' | 'UNKNOWN';
+  detail?: string;
   message?: DreamMessage;
 }
 
@@ -40,9 +41,9 @@ export async function submitDream(text: string, author: string): Promise<SubmitR
     p_author: author.trim() || 'Anonymous Dreamer',
     p_device_id: getDeviceId(),
   });
-  if (error) return { ok: false, error: 'UNKNOWN' };
+  if (error) return { ok: false, error: 'UNKNOWN', detail: error.message };
   if (!data || !data.ok) {
-    return { ok: false, error: (data?.error as SubmitResult['error']) ?? 'UNKNOWN' };
+    return { ok: false, error: (data?.error as SubmitResult['error']) ?? 'UNKNOWN', detail: JSON.stringify(data) };
   }
   return { ok: true, message: data.message as DreamMessage };
 }

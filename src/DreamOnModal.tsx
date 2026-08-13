@@ -84,6 +84,7 @@ export default function DreamOnPage({ onClose }: DreamOnPageProps) {
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<'SENSITIVE_CONTENT' | 'RATE_LIMITED' | 'UNKNOWN' | null>(null);
+  const [errorDetail, setErrorDetail] = useState<string>('');
 
   // ── 档案馆 ──
   const [showArchive, setShowArchive] = useState(false);
@@ -232,6 +233,7 @@ export default function DreamOnPage({ onClose }: DreamOnPageProps) {
 
     if (!result.ok || !result.message) {
       setError(result.error ?? 'UNKNOWN');
+      setErrorDetail(result.detail ?? '');
       return;
     }
 
@@ -355,9 +357,14 @@ export default function DreamOnPage({ onClose }: DreamOnPageProps) {
       {/* ── 底部：留言表单 ── */}
       <div className="absolute bottom-0 left-0 right-0 z-30 pb-10 flex flex-col items-center gap-4">
         {error && (
-          <p className="text-amber-300/80 text-xs md:text-sm">
-            {error === 'SENSITIVE_CONTENT' ? t.sensitiveContent : error === 'RATE_LIMITED' ? t.rateLimited : 'Error'}
-          </p>
+          <div className="flex flex-col items-center gap-1">
+            <p className="text-amber-300/80 text-xs md:text-sm">
+              {error === 'SENSITIVE_CONTENT' ? t.sensitiveContent : error === 'RATE_LIMITED' ? t.rateLimited : 'Error'}
+            </p>
+            {error === 'UNKNOWN' && errorDetail && (
+              <p className="text-white/30 text-[10px] max-w-sm text-center break-all">{errorDetail}</p>
+            )}
+          </div>
         )}
         {!showForm ? (
           <div className="flex flex-col items-center gap-4">
