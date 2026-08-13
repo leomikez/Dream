@@ -1,7 +1,14 @@
 import { useState, useEffect, useRef } from 'react';
-import { X, Send } from 'lucide-react';
+import { X, Send, Archive, Loader2 } from 'lucide-react';
 import { useI18n } from './i18n';
-import { supabase, type DreamMessage } from './supabase';
+import {
+  submitDream,
+  fetchFloatingPool,
+  fetchDreamsPage,
+  fetchDreamStats,
+  type DreamMessage,
+  type DreamStats,
+} from './supabase';
 
 interface DreamOnPageProps {
   onClose: () => void;
@@ -35,31 +42,60 @@ const SIDE_WORDS = [
   '你所坚持的', '终将美好', '别回头', '向前走',
 ];
 
+// 客户端敏感词预检（与数据库 contains_sensitive_words 同规则）
+const SENSITIVE_PATTERN = /(微信|vx|wx|加微信|手机号|电话|广告|代开|发票|赌博|博彩|贷款|兼职|日赚|1[3-9][0-9]{9}|[0-9]{7,})/i;
+
 function getAphorismOfTheDay() {
   const today = new Date();
   const day = Math.floor((today.getTime() - new Date(today.getFullYear(), 0, 0).getTime()) / 86400000);
   return DAILY_APHORISMS[day % DAILY_APHORISMS.length];
 }
 
+function getLaneCount(): number {
+  return typeof window !== 'undefined' && window.innerWidth < 768 ? 3 : 6;
+}
 
+interface LaneSlot {
+  lane: number;
+  item: DreamMessage | null;
+  nonce: number;
+  duration: number;
+  delay: number;
+}
 
 export default function DreamOnPage({ onClose }: DreamOnPageProps) {
   const { t } = useI18n();
-  const [messages, setMessages] = useState<(DreamMessage & { created_at: string })[]>([]);
+
+  // ── 弹幕池 ──
+  const [pool, setPool] = useState<DreamMessage[]>([]);
+  const [laneSlots, setLaneSlots] = useState<LaneSlot[]>([]);
+  const poolRef = useRef<DreamMessage[]>([]);
+  const cursorRef = useRef(0);
+  const seededRef = useRef(false);
+  const laneCountRef = useRef(getLaneCount());
+
+  // ── 我的留言荧光 ──
+  const [myGlow, setMyGlow] = useState<DreamMessage | null>(null);
+
+  // ── 表单 ──
   const [input, setInput] = useState('');
   const [author, setAuthor] = useState('');
   const [showForm, setShowForm] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [error, setError] = useState<'SENSITIVE_CONTENT' | 'RATE_LIMITED' | 'UNKNOWN' | null>(null);
 
-  // Floating dream messages around edges
-  const [floating, setFloating] = useState<{ id: string; text: string; author: string; top: string; left: string; opacity: number; blur: number }[]>([]);
-    const msgPoolRef = useRef<(DreamMessage & { created_at: string })[]>([]);
-  const msgUsedRef = useRef<Set<string>>(new Set());
+  // ── 档案馆 ──
+  const [showArchive, setShowArchive] = useState(false);
+  const [archive, setArchive] = useState<DreamMessage[]>([]);
+  const [hasMore, setHasMore] = useState(true);
+  const [loadingArchive, setLoadingArchive] = useState(false);
+  const nextPageRef = useRef(0);
 
+  // ── 统计 ──
+  const [stats, setStats] = useState<DreamStats>({ total: 0, today: 0 });
 
-
-
-  // Side words state: each side shows a word with fade
+  // ── 两侧励志词 ──
   const [leftWord, setLeftWord] = useState({ text: '', opacity: 0 });
   const [rightWord, setRightWord] = useState({ text: '', opacity: 0 });
   const leftIdx = useRef(0);
@@ -69,7 +105,7 @@ export default function DreamOnPage({ onClose }: DreamOnPageProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const animRef = useRef<number>(0);
 
-  // Canvas starfield
+  // ── Canvas 星空背景 ──
   useEffect(() => {
     const c = canvasRef.current!;
     const ctx = c.getContext('2d')!;
@@ -86,18 +122,18 @@ export default function DreamOnPage({ onClose }: DreamOnPageProps) {
         p: Math.random() * Math.PI * 2,
       });
     }
-    let t = 0;
+    let t0 = 0;
     const draw = () => {
-      t += 0.016;
+      t0 += 0.016;
       ctx.clearRect(0, 0, c.width, c.height);
       ctx.fillStyle = 'rgba(0,0,0,0.5)';
       ctx.fillRect(0, 0, c.width, c.height);
       for (const s of stars) {
-        const tw = Math.sin(t * s.s * 100 + s.p) * 0.4 + 0.6;
+        const tw = Math.sin(t0 * s.s * 100 + s.p) * 0.4 + 0.6;
         const a = s.a * tw;
         ctx.beginPath();
         ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(255,255,255,${a.toFixed(2)})`;
+        ctx.fillStyle = 'rgba(255,255,255,' + a.toFixed(2) + ')';
         ctx.fill();
       }
       animRef.current = requestAnimationFrame(draw);
@@ -106,93 +142,67 @@ export default function DreamOnPage({ onClose }: DreamOnPageProps) {
     return () => { cancelAnimationFrame(animRef.current); window.removeEventListener('resize', resize); };
   }, []);
 
-  // Load messages
+  // ── 拉取今日弹幕池 + 20秒轮询 ──
   useEffect(() => {
-    const fetchDreams = async () => {
-      const { data, error } = await supabase
-        .from('dreams')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(50);
-      if (!error && data) {
-        setMessages(data);
-        msgPoolRef.current = data;
-      }
-          };
-    fetchDreams();
-  }, []);
-  // Track occupied regions to avoid overlap
-  const occupiedRef = useRef<{ top: number; left: number; w: number; h: number }[]>([]);
-
-  function findFreeSpot(): { top: string; left: string } {
-    const cardW = 20; // % of viewport width
-    const cardH = 12; // % of viewport height
-    const margin = 3;  // % margin from edges
-
-    for (let attempt = 0; attempt < 30; attempt++) {
-      const left = margin + Math.random() * (100 - margin * 2 - cardW);
-      const top = margin + Math.random() * (100 - margin * 2 - cardH);
-
-      // Check overlap with existing occupied regions
-      const overlaps = occupiedRef.current.some(r =>
-        left < r.left + r.w && left + cardW > r.left &&
-        top < r.top + r.h && top + cardH > r.top
-      );
-
-      if (!overlaps) {
-        occupiedRef.current.push({ top, left, w: cardW, h: cardH });
-        // Clean old occupied entries periodically
-        if (occupiedRef.current.length > 60) occupiedRef.current = occupiedRef.current.slice(-50);
-        return { top: top.toFixed(1) + '%', left: left.toFixed(1) + '%' };
-      }
-    }
-    // Fallback: random position anyway
-    return {
-      top: (margin + Math.random() * (100 - margin * 2 - cardW)).toFixed(1) + '%',
-      left: (margin + Math.random() * (100 - margin * 2 - cardW)).toFixed(1) + '%',
+    const mergePool = (prev: DreamMessage[], incoming: DreamMessage[]): DreamMessage[] => {
+      const map = new Map<number, DreamMessage>();
+      for (const m of [...prev, ...incoming]) map.set(m.id, m);
+      return [...map.values()]
+        .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
+        .slice(-500);
     };
+    const load = async () => {
+      const data = await fetchFloatingPool();
+      setPool(prev => mergePool(prev, data));
+    };
+    load();
+    const timer = setInterval(load, 20000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => { poolRef.current = pool; }, [pool]);
+
+  // ── 弹幕河：池子首次有数据时播种各车道 ──
+  useEffect(() => {
+    if (pool.length > 0 && !seededRef.current) {
+      seededRef.current = true;
+      const count = laneCountRef.current;
+      const slots: LaneSlot[] = [];
+      for (let lane = 0; lane < count; lane++) {
+        slots.push(nextSlot(lane, 0.5 * lane));
+      }
+      setLaneSlots(slots);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pool]);
+
+  function nextSlot(lane: number, delay = 0): LaneSlot {
+    const p = poolRef.current;
+    if (p.length === 0) return { lane, item: null, nonce: Math.random(), duration: 10, delay };
+    const item = p[cursorRef.current % p.length];
+    cursorRef.current = (cursorRef.current + 1) % p.length;
+    return { lane, item, nonce: Math.random(), duration: 9 + Math.random() * 5, delay };
   }
 
-  // Spawn floating messages — full screen
+  function handleLaneEnd(lane: number) {
+    setLaneSlots(prev => prev.map(s => (s.lane === lane ? nextSlot(lane) : s)));
+  }
+
+  // ── 统计 ──
   useEffect(() => {
-    msgPoolRef.current = [...messages];
-    msgUsedRef.current = new Set();
-    setFloating([]);
-    occupiedRef.current = [];
+    fetchDreamStats().then(setStats).catch(() => {});
+  }, []);
 
-    if (messages.length === 0) return;
-
-    const spawn = () => {
-      const pool = msgPoolRef.current.filter(m => !msgUsedRef.current.has(String(m.id)));
-      if (pool.length === 0) { msgUsedRef.current = new Set(); return; }
-      const msg = pool[Math.floor(Math.random() * pool.length)];
-      msgUsedRef.current.add(String(msg.id));
-      const pos = findFreeSpot();
-      const id = String(msg.id) + '-' + Date.now();
-      const entry = { id, text: msg.text, author: msg.author, top: pos.top, left: pos.left, opacity: 0, blur: 4 };
-      setFloating(prev => [...prev.slice(-50), entry]);
-      setTimeout(() => setFloating(prev => prev.map(p => p.id === id ? { ...p, opacity: 0.7, blur: 0 } : p)), 800);
-      setTimeout(() => setFloating(prev => prev.map(p => p.id === id ? { ...p, opacity: 0, blur: 4 } : p)), 7500);
-      setTimeout(() => setFloating(prev => prev.filter(p => p.id !== id)), 8300);
-    };
-
-    spawn();
-    const interval = setInterval(spawn, 4000);
-    return () => clearInterval(interval);
-  }, [messages.length]);
-
-
-  // Side words rotation
+  // ── 两侧励志词轮换 ──
   useEffect(() => {
+    setLeftWord({ text: SIDE_WORDS[0], opacity: 1 });
+    setRightWord({ text: SIDE_WORDS[Math.floor(SIDE_WORDS.length / 2)], opacity: 1 });
     const cycle = () => {
-      // Left side fade out → change → fade in
       setLeftWord(prev => ({ ...prev, opacity: 0 }));
       setTimeout(() => {
         leftIdx.current = (leftIdx.current + 1) % SIDE_WORDS.length;
         setLeftWord({ text: SIDE_WORDS[leftIdx.current], opacity: 1 });
       }, 600);
-
-      // Right side offset timing
       setTimeout(() => {
         setRightWord(prev => ({ ...prev, opacity: 0 }));
         setTimeout(() => {
@@ -201,41 +211,68 @@ export default function DreamOnPage({ onClose }: DreamOnPageProps) {
         }, 600);
       }, 2000);
     };
-
-    cycle();
-    // Show first words immediately
-    setLeftWord({ text: SIDE_WORDS[0], opacity: 1 });
-    setRightWord({ text: SIDE_WORDS[Math.floor(SIDE_WORDS.length / 2)], opacity: 1 });
-
     const interval = setInterval(cycle, 4500);
     return () => clearInterval(interval);
   }, []);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  // ── 提交留言 ──
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!input.trim()) return;
-    const { data, error } = await supabase
-      .from('dreams')
-      .insert([{ text: input.trim(), author: author.trim() || 'Anonymous Dreamer' }])
-      .select()
-      .single();
-    if (!error && data) {
-      const updated = [data, ...messages];
-      setMessages(updated);
-      msgPoolRef.current = updated;
+    if (!input.trim() || submitting) return;
+
+    if (SENSITIVE_PATTERN.test(input.trim())) {
+      setError('SENSITIVE_CONTENT');
+      return;
     }
-    setInput(''); setAuthor('');
+
+    setSubmitting(true);
+    setError(null);
+    const result = await submitDream(input, author);
+    setSubmitting(false);
+
+    if (!result.ok || !result.message) {
+      setError(result.error ?? 'UNKNOWN');
+      return;
+    }
+
+    const msg = result.message;
+    // 列表最顶 + 弹幕池强插
+    setPool(prev => [msg, ...prev.filter(m => m.id !== msg.id)].slice(-500));
+    setArchive(prev => [msg, ...prev]);
+    setStats(prev => ({ total: prev.total + 1, today: prev.today + 1 }));
+    setMyGlow(msg);
+    setInput('');
+    setAuthor('');
     setSubmitted(true);
-    setTimeout(() => setSubmitted(false), 2000);
-  };
+    setTimeout(() => setSubmitted(false), 3000);
+    setTimeout(() => setMyGlow(null), 5000);
+  }
+
+  // ── 档案馆分页 ──
+  async function loadArchivePage() {
+    if (loadingArchive || !hasMore) return;
+    setLoadingArchive(true);
+    const page = nextPageRef.current;
+    const rows = await fetchDreamsPage(page, 50);
+    if (rows.length < 50) setHasMore(false);
+    setArchive(prev => [...prev, ...rows]);
+    nextPageRef.current = page + 1;
+    setLoadingArchive(false);
+  }
+
+  function openArchive() {
+    setShowArchive(true);
+    if (archive.length === 0) loadArchivePage();
+  }
+
+  const laneCount = laneCountRef.current;
 
   return (
     <div className="fixed inset-0 z-50 bg-black">
-      {/* Starfield canvas */}
       <canvas ref={canvasRef} className="absolute inset-0" />
 
-      {/* Top bar: Dream logo + close */}
-      <div className="absolute top-0 left-0 right-0 z-20 px-6 py-6 flex items-center justify-between">
+      {/* ── 顶栏：Dream 标识 + 关闭 ── */}
+      <div className="absolute top-0 left-0 right-0 z-30 px-6 py-6 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <img src="/app-icon.jpg" alt="Dream" className="w-7 h-7 rounded-full object-cover" />
           <span className="text-white/70 font-semibold text-base">Dream</span>
@@ -245,10 +282,9 @@ export default function DreamOnPage({ onClose }: DreamOnPageProps) {
         </button>
       </div>
 
-      {/* Center: aphorism + side words */}
-      <div className="absolute inset-0 z-10 flex items-center justify-center px-6">
+      {/* ── 中央：箴言 + 两侧励志词 ── */}
+      <div className="absolute inset-0 z-20 flex items-center justify-center px-6 pointer-events-none">
         <div className="flex items-center gap-8 md:gap-16 w-full max-w-5xl">
-          {/* Left side words */}
           <div className="hidden md:flex flex-1 justify-end transition-opacity duration-[600ms]" style={{ opacity: leftWord.opacity }}>
             <p className="text-white/45 text-base md:text-lg font-['Instrument_Serif',serif] italic text-right leading-relaxed"
               style={{ textShadow: '0 0 20px rgba(255,200,100,0.15)' }}>
@@ -256,11 +292,8 @@ export default function DreamOnPage({ onClose }: DreamOnPageProps) {
             </p>
           </div>
 
-          {/* Center aphorism */}
           <div className="text-center max-w-lg shrink-0">
-            <p className="text-amber-300/25 text-xs tracking-widest uppercase mb-6">
-              {t.dailyAphorism}
-            </p>
+            <p className="text-amber-300/25 text-xs tracking-widest uppercase mb-6">{t.dailyAphorism}</p>
             <p
               className="text-xl md:text-3xl lg:text-4xl text-white leading-relaxed font-['Instrument_Serif',serif] italic mb-4"
               style={{ textShadow: '0 0 50px rgba(255,200,100,0.35), 0 0 100px rgba(180,130,60,0.2)' }}
@@ -270,7 +303,6 @@ export default function DreamOnPage({ onClose }: DreamOnPageProps) {
             <p className="text-white/25 text-sm">— {aphorism.author}</p>
           </div>
 
-          {/* Right side words */}
           <div className="hidden md:flex flex-1 justify-start transition-opacity duration-[600ms]" style={{ opacity: rightWord.opacity }}>
             <p className="text-white/45 text-base md:text-lg font-['Instrument_Serif',serif] italic text-left leading-relaxed"
               style={{ textShadow: '0 0 20px rgba(255,200,100,0.15)' }}>
@@ -280,32 +312,53 @@ export default function DreamOnPage({ onClose }: DreamOnPageProps) {
         </div>
       </div>
 
-      {/* Mobile side words — shown below aphorism */}
-      <div className="absolute inset-x-0 top-[58%] z-10 flex justify-center gap-12 px-6 md:hidden transition-opacity duration-[600ms]"
-        style={{ opacity: Math.max(leftWord.opacity, rightWord.opacity) }}>
-        <p className="text-white/35 text-sm italic">{leftWord.text}</p>
-        <p className="text-white/35 text-sm italic">{rightWord.text}</p>
-      </div>
-
-
-      {/* Floating dream messages */}
-      {floating.map((f) => (
+      {/* ── 弹幕河：各车道消息自底部向上流动 ── */}
+      {laneSlots.map(slot => slot.item && (
         <div
-          key={f.id}
-          className="absolute z-10 max-w-[180px] md:max-w-[240px] transition-all duration-[800ms] ease-out"
-          style={{ top: f.top, left: f.left, opacity: f.opacity, filter: `blur(${f.blur}px)` }}
+          key={slot.lane + '-' + slot.nonce}
+          className="lane-item"
+          style={{
+            left: ((slot.lane + 0.5) * (100 / laneCount)) + '%',
+            animationDuration: slot.duration + 's',
+            animationDelay: slot.delay + 's',
+          }}
+          onAnimationEnd={() => handleLaneEnd(slot.lane)}
         >
           <div className="liquid-glass rounded-2xl px-4 py-3">
-            <p className="text-white/55 text-xs md:text-sm leading-relaxed italic">
-              「{f.text.substring(0, 50)}{f.text.length > 50 ? '...' : ''}」
+            <p className="text-white/60 text-xs md:text-sm leading-relaxed italic">
+              「{slot.item.text.length > 40 ? slot.item.text.substring(0, 40) + '…' : slot.item.text}」
             </p>
-            <p className="text-white/25 text-[10px] mt-1.5">— {f.author}</p>
+            <p className="text-white/30 text-[10px] mt-1.5">— {slot.item.author}</p>
           </div>
         </div>
       ))}
 
-      {/* Bottom: leave dream form */}
-      <div className="absolute bottom-0 left-0 right-0 z-20 pb-10 flex flex-col items-center gap-4">
+      {/* ── 我的留言荧光（强插，5秒） ── */}
+      {myGlow && (
+        <div className="glow-dream absolute left-1/2 bottom-[38%] z-[25] max-w-[320px] md:max-w-[420px] pointer-events-none">
+          <div className="rounded-2xl px-5 py-4 border border-amber-300/60"
+            style={{
+              background: 'rgba(20,12,4,0.55)',
+              backdropFilter: 'blur(10px)',
+              boxShadow: '0 0 40px rgba(255,190,90,0.45), 0 0 90px rgba(255,170,60,0.25)',
+            }}
+          >
+            <p className="text-white text-sm md:text-base leading-relaxed font-medium"
+              style={{ textShadow: '0 0 12px rgba(255,200,120,0.9)' }}>
+              「{myGlow.text}」
+            </p>
+            <p className="text-amber-200/80 text-xs mt-2">— {myGlow.author}</p>
+          </div>
+        </div>
+      )}
+
+      {/* ── 底部：留言表单 ── */}
+      <div className="absolute bottom-0 left-0 right-0 z-30 pb-10 flex flex-col items-center gap-4">
+        {error && (
+          <p className="text-amber-300/80 text-xs md:text-sm">
+            {error === 'SENSITIVE_CONTENT' ? t.sensitiveContent : error === 'RATE_LIMITED' ? t.rateLimited : 'Error'}
+          </p>
+        )}
         {!showForm ? (
           <div className="flex flex-col items-center gap-4">
             {submitted ? (
@@ -316,10 +369,19 @@ export default function DreamOnPage({ onClose }: DreamOnPageProps) {
                 className="liquid-glass rounded-full px-8 py-3 text-white/70 text-sm font-medium flex items-center gap-2 hover:text-white hover:bg-white/5 transition-all"
               >
                 <Send size={16} />
-                留下你的梦想
+                {t.leaveDream}
               </button>
             )}
-            <p className="text-white/15 text-xs">{t.dreamsCount(messages.length)}</p>
+            <div className="flex items-center gap-4">
+              <p className="text-white/15 text-xs">{t.totalDreams(stats.total)}</p>
+              <button
+                onClick={showArchive ? () => setShowArchive(false) : openArchive}
+                className="text-white/30 hover:text-white/60 text-xs flex items-center gap-1 transition-colors"
+              >
+                <Archive size={12} />
+                {t.dreamArchive}
+              </button>
+            </div>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="w-full max-w-md px-6 space-y-3">
@@ -334,16 +396,71 @@ export default function DreamOnPage({ onClose }: DreamOnPageProps) {
                 placeholder={t.yourName} maxLength={20}
                 className="flex-1 bg-white/5 border border-white/10 rounded-full px-4 py-2 text-white placeholder:text-white/25 text-sm outline-none focus:border-white/30 transition-colors"
               />
-              <button type="submit" disabled={!input.trim()}
-                className="liquid-glass rounded-full px-5 py-2 text-white text-sm font-medium disabled:opacity-30 hover:bg-white/5 transition-all">
-                <Send size={16} />
+              <button type="submit" disabled={!input.trim() || submitting}
+                className="liquid-glass rounded-full px-5 py-2 text-white text-sm font-medium disabled:opacity-30 hover:bg-white/5 transition-all flex items-center gap-1">
+                {submitting ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
+                {submitting ? t.sending : ''}
               </button>
-              <button type="button" onClick={() => setShowForm(false)}
+              <button type="button" onClick={() => { setShowForm(false); setError(null); }}
                 className="text-white/30 hover:text-white/60 text-sm transition-colors">{t.cancel}</button>
             </div>
           </form>
         )}
       </div>
+
+      {/* ── 梦想档案馆（瀑布流 + 分页） ── */}
+      {showArchive && (
+        <div className="absolute inset-0 z-40 bg-black/80 backdrop-blur-md flex flex-col">
+          <div className="pt-6 px-6 flex items-center justify-between">
+            <h3 className="text-white/80 text-base font-medium flex items-center gap-2">
+              <Archive size={16} />
+              {t.dreamArchive} · {t.totalDreams(stats.total)}
+            </h3>
+            <button onClick={() => setShowArchive(false)} className="liquid-glass rounded-full p-2.5 text-white/50 hover:text-white transition-colors">
+              <X size={18} />
+            </button>
+          </div>
+          <div className="flex-1 overflow-y-auto px-6 py-6">
+            {archive.length === 0 && !loadingArchive ? (
+              <p className="text-white/30 text-sm text-center pt-20">{t.noDreams}</p>
+            ) : (
+              <div className="max-w-2xl mx-auto space-y-4">
+                {archive.map((m, i) => (
+                  <div
+                    key={m.id + '-' + i}
+                    className={
+                      'liquid-glass rounded-2xl px-5 py-4 ' +
+                      (myGlow && myGlow.id === m.id
+                        ? 'border border-amber-300/60'
+                        : '')
+                    }
+                    style={myGlow && myGlow.id === m.id ? { boxShadow: '0 0 30px rgba(255,190,90,0.4)' } : {}}
+                  >
+                    <p className="text-white/80 text-sm leading-relaxed">「{m.text}」</p>
+                    <p className="text-white/35 text-xs mt-2">
+                      — {m.author} · {new Date(m.created_at).toLocaleString()}
+                    </p>
+                  </div>
+                ))}
+                {hasMore && (
+                  <div className="text-center pt-2">
+                    <button
+                      onClick={loadArchivePage}
+                      disabled={loadingArchive}
+                      className="liquid-glass rounded-full px-6 py-2.5 text-white/60 text-xs hover:text-white hover:bg-white/5 transition-all flex items-center gap-1.5 mx-auto"
+                    >
+                      {loadingArchive ? <Loader2 size={14} className="animate-spin" /> : null}
+                      {t.loadMore}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      <style>{'@keyframes danmaku-rise{0%{transform:translate(-50%,105vh);opacity:0}8%{opacity:1}85%{opacity:1}100%{transform:translate(-50%,-18vh);opacity:0}}'}</style>
     </div>
   );
 }

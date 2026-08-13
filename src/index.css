@@ -39,3 +39,35 @@ body {
   margin: 0;
   background: black;
 }
+
+/* ── 弹幕河车道 ── */
+.lane-item {
+  position: absolute;
+  bottom: 0;
+  z-index: 15;
+  max-width: 16vw;
+  min-width: 120px;
+  animation-name: danmaku-rise;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+  pointer-events: none;
+}
+
+@media (max-width: 767px) {
+  .lane-item {
+    max-width: 30vw;
+    min-width: 90px;
+  }
+}
+
+/* ── 我的留言荧光强插 ── */
+.glow-dream {
+  animation: glow-dream 5s ease-out forwards;
+}
+
+@keyframes glow-dream {
+  0% { opacity: 0; transform: translate(-50%, 40px) scale(0.85); }
+  15% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  75% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -50px) scale(1.04); }
+}
