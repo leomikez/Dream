@@ -38,7 +38,7 @@ export default function ServicesSection() {
             </div>
             <h3 className="text-white text-2xl md:text-3xl tracking-tight mb-4">AudioConverter</h3>
             <p className="text-white/50 text-sm md:text-base leading-relaxed max-w-lg mx-auto mb-6">{t.audioConverterDesc}</p>
-            <a href="https://dream-7uv.pages.dev/AudioConverter.zip" download
+            <a href="/AudioConverter.zip" download
               className="inline-flex items-center gap-2 liquid-glass rounded-full px-8 py-3 text-white text-sm font-medium hover:bg-white/5 transition-colors">
               <Download size={16} />{t.download}
             </a>
