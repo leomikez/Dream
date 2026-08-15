@@ -66,8 +66,8 @@ export default function App() {
               <Globe size={16} />
               <span className="text-xs font-medium">{lang === 'zh' ? '中' : 'EN'}</span>
             </button>
-            <img src="/app-icon.jpg" alt="Dream" className="w-7 h-7 rounded-full object-cover" />
-            <span className="text-white font-semibold text-lg ml-2">Dream</span>
+            <img src="/logo.jpg" alt="ZDream" className="w-7 h-7 rounded-full object-cover" />
+            <span className="text-white font-semibold text-lg ml-2">ZDream</span>
             <div className="hidden md:flex items-center gap-8 ml-8">
               <div className="relative" onMouseEnter={handleMouseEnter} onMouseLeave={handleMouseLeave}>
                 <button className="text-white/80 hover:text-white text-sm font-medium transition-colors flex items-center gap-1">

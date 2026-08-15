@@ -17,7 +17,7 @@ export default function FeaturedVideoSection({ onBeginJourney }: FeaturedVideoSe
       <div className="max-w-6xl mx-auto">
         <motion.div initial={{ opacity: 0, y: 60 }} animate={isInView ? { opacity: 1, y: 0 } : {}} transition={{ duration: 0.9 }}
           className="relative rounded-3xl overflow-hidden aspect-video flex items-center justify-center bg-black/30">
-          <img src="/app-icon.jpg" alt="Dream" className="w-36 h-36 md:w-56 md:h-56 rounded-3xl object-cover"
+          <img src="/logo.jpg" alt="ZDream" className="w-36 h-36 md:w-56 md:h-56 rounded-3xl object-cover"
             style={{ boxShadow: '0 0 80px rgba(255,200,100,0.35), 0 0 160px rgba(180,130,60,0.2)' }} />
           <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent pointer-events-none" />
           <div className="absolute bottom-0 left-0 right-0 p-6 md:p-10 flex flex-col md:flex-row items-start md:items-end justify-between gap-6">

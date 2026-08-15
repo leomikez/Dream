@@ -15,18 +15,18 @@ interface DreamOnPageProps {
 }
 
 const DAILY_APHORISMS = [
-  { text: '每一颗星都曾是无人知晓的尘埃，直到它决定发光。', author: 'Dream' },
-  { text: '你凝视星空时，星空也在凝视你未完成的梦想。', author: 'Dream' },
-  { text: '希望不是等来的黎明，而是你亲手点燃的星火。', author: 'Dream' },
-  { text: '最暗的夜，才能看见最亮的星光。', author: 'Dream' },
-  { text: '梦想从不问起点，它只在乎你是否仍在路上。', author: 'Dream' },
-  { text: '把心放逐到银河，它会找到属于自己的轨道。', author: 'Dream' },
-  { text: '今天你迈出的一小步，是未来星图上最亮的一笔。', author: 'Dream' },
-  { text: '祥瑞不来自天意，来自你日复一日的相信。', author: 'Dream' },
-  { text: '别怕做梦，宇宙就是一场做了137亿年的梦。', author: 'Dream' },
-  { text: '你许下的每一个愿望，都在深空中有了回声。', author: 'Dream' },
-  { text: '星光的秘密：它从不比较谁更亮，只是安静地亮着。', author: 'Dream' },
-  { text: '风起于青萍之末，梦始于心动之时。', author: 'Dream' },
+  { text: '每一颗星都曾是无人知晓的尘埃，直到它决定发光。', author: 'ZDream' },
+  { text: '你凝视星空时，星空也在凝视你未完成的梦想。', author: 'ZDream' },
+  { text: '希望不是等来的黎明，而是你亲手点燃的星火。', author: 'ZDream' },
+  { text: '最暗的夜，才能看见最亮的星光。', author: 'ZDream' },
+  { text: '梦想从不问起点，它只在乎你是否仍在路上。', author: 'ZDream' },
+  { text: '把心放逐到银河，它会找到属于自己的轨道。', author: 'ZDream' },
+  { text: '今天你迈出的一小步，是未来星图上最亮的一笔。', author: 'ZDream' },
+  { text: '祥瑞不来自天意，来自你日复一日的相信。', author: 'ZDream' },
+  { text: '别怕做梦，宇宙就是一场做了137亿年的梦。', author: 'ZDream' },
+  { text: '你许下的每一个愿望，都在深空中有了回声。', author: 'ZDream' },
+  { text: '星光的秘密：它从不比较谁更亮，只是安静地亮着。', author: 'ZDream' },
+  { text: '风起于青萍之末，梦始于心动之时。', author: 'ZDream' },
 ];
 
 const SIDE_WORDS = [
@@ -300,8 +300,8 @@ export default function DreamOnPage({ onClose }: DreamOnPageProps) {
       {/* ── 顶栏：Dream 标识 + 关闭 ── */}
       <div className="absolute top-0 left-0 right-0 z-30 px-6 py-6 flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <img src="/app-icon.jpg" alt="Dream" className="w-7 h-7 rounded-full object-cover" />
-          <span className="text-white/70 font-semibold text-base">Dream</span>
+          <img src="/logo.jpg" alt="ZDream" className="w-7 h-7 rounded-full object-cover" />
+          <span className="text-white/70 font-semibold text-base">ZDream</span>
         </div>
         <button onClick={onClose} className="liquid-glass rounded-full p-3 text-white/50 hover:text-white transition-colors">
           <X size={20} />
