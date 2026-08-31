@@ -1,0 +1,11 @@
+# Large binary not committed (GitHub has a 100 MB per-file limit).
+tools/ffmpeg.exe
+
+# Third-party yt-dlp source not committed (avoids GitHub secret-scanning hits
+# from hardcoded-looking keys in some extractors). Use D:\yt-dlp-master or
+# drop yt_dlp/ here locally.
+vendor/yt_dlp/
+
+# Generated Python bytecode.
+__pycache__/
+*.pyc

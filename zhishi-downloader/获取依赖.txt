@@ -1,0 +1,12 @@
+说明
+====
+
+本仓库为了保持体积可控，并避免第三方源码触发 GitHub 密钥扫描，未提交以下内容：
+
+1) tools/ffmpeg.exe（约 144 MB）
+   - 从 https://ffmpeg.org/download.html 下载 Windows 版，解压后把 bin/ffmpeg.exe 复制到 tools/。
+   - 或复用本机已有的 ffmpeg.exe。
+
+2) vendor/yt_dlp/（yt-dlp 第三方源码）
+   - 程序已支持回退：默认使用本机 D:\yt-dlp-master。
+   - 也可把 yt-dlp 源码复制到 vendor/yt_dlp/，或设置环境变量 YTDLP_SOURCE 指向源码目录。

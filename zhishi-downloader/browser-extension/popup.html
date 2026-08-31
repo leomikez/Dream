@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body {
+        width: 280px;
+        margin: 0;
+        padding: 14px;
+        font-family: "Microsoft YaHei", sans-serif;
+        font-size: 13px;
+        color: #1f2937;
+      }
+      h1 {
+        font-size: 15px;
+        margin: 0 0 8px;
+      }
+      #status {
+        min-height: 32px;
+        margin: 8px 0;
+        word-break: break-all;
+      }
+      button {
+        width: 100%;
+        padding: 8px;
+        border: 0;
+        border-radius: 6px;
+        background: #2563eb;
+        color: #fff;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>之视下载</h1>
+    <div id="status">正在获取当前网页…</div>
+    <button id="send">重新发送当前网页</button>
+    <script src="popup.js"></script>
+  </body>
+</html>
